@@ -1,0 +1,71 @@
+# Индивидуальное задание, часть 2, вариант 12:
+# отдельный Workflow для проверки Pull Request с минимальными правами доступа.
+name: Pull Request Check
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
+
+# Минимальные права на уровне всего Workflow: только чтение кода.
+# Токен GITHUB_TOKEN не может писать в репозиторий, создавать релизы и пакеты.
+permissions:
+  contents: read
+
+# Отдельная группа concurrency для PR: новый push в ту же PR-ветку
+# отменяет устаревшую проверку, но не трогает запуски ci.yml.
+concurrency:
+  group: pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-verify:
+    name: PR build and tests (read-only)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    # Явно повторяем минимальные права на уровне Job
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout PR merge commit
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false   # токен не сохраняется в .git/config
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Show PR info
+        shell: pwsh
+        run: |
+          Write-Host "PR #${{ github.event.pull_request.number }}: ${{ github.head_ref }} -> ${{ github.base_ref }}"
+          java -version
+
+      - name: Build and verify
+        shell: pwsh
+        run: mvn -B -ntp clean verify
+
+      - name: Check JAR exists
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'target/task-manager-cicd-1.0.0.jar')) {
+            Write-Error 'JAR not found'; exit 1
+          }
+          Write-Host 'PR check passed'
+
+      - name: Upload PR test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-test-reports-${{ github.event.pull_request.number }}
+          path: |
+            target/surefire-reports/**
+            target/failsafe-reports/**
+            target/site/jacoco/**
+          if-no-files-found: warn
+          retention-days: 3
