@@ -34,3 +34,4 @@ target\task-manager-cicd-1.0.0.jar, target\site\jacoco\index.html.
     git push -u origin feature/pr-demo
 На GitHub: Compare & pull request -> Create pull request.
 Во вкладке Actions запустится Pull Request Check, в PR появится зелёная галочка.
+pr demo
